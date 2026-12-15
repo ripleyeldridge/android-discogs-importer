@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Discogs Importer</string>
+    <string name="home_intro">Your vinyl, cassettes, and CDs, ready for your Discogs collection.</string>
+    <string name="connect_heading">Connect your Discogs account</string>
+    <string name="token_help">Generate a personal access token in Discogs developer settings. It is validated before being encrypted on this device. Never share your token.</string>
+    <string name="personal_token">Personal access token</string>
+    <string name="connect">Connect</string>
+    <string name="get_token">Open Discogs developer settings</string>
+    <string name="retry_saved_account">Retry saved account</string>
+    <string name="reset_account">Forget saved account</string>
+    <string name="connected_as">Connected as %1$s</string>
+    <string name="disconnect">Disconnect and forget token</string>
+    <string name="disconnected">Saved credentials removed from this device. This does not revoke the token on Discogs.</string>
+    <string name="search_label">Artist or album title</string>
+    <string name="barcode_label">UPC / EAN barcode</string>
+    <string name="title_mode">Title search</string>
+    <string name="barcode_mode">Barcode search</string>
+    <string name="all_formats">All formats</string>
+    <string name="search">Search</string>
+    <string name="manual_barcode_hint">Enter a barcode manually for now. Camera scanning is not connected yet.</string>
+    <string name="results_page">Page %1$d of %2$d</string>
+    <string name="no_results">No supported releases on this page. Try another page, query, or format.</string>
+    <string name="previous_page">Previous</string>
+    <string name="next_page">Next</string>
+    <string name="review_release">Review release</string>
+    <string name="release_id">Discogs release #%1$d</string>
+    <string name="view_on_discogs">View on Discogs</string>
+    <string name="confirm_release">Confirm this release</string>
+    <string name="confirm_help">Check the edition and catalog number against your copy. Adding creates a new collection entry, even if you already own it.</string>
+    <string name="folder_label">Folder: %1$s</string>
+    <string name="confirm_add">Add to collection</string>
+    <string name="cancel">Cancel</string>
+    <string name="add_success">Release added to your Discogs collection.</string>
+    <string name="added_this_session">Added during this session</string>
+    <string name="update_uncertain">The addition could not be confirmed. Check your collection on Discogs. Adding this release again is blocked for this session.</string>
+    <string name="storage_error">Secure storage is unavailable or the saved credential cannot be decrypted. Use Forget saved account, then reconnect.</string>
+    <string name="authentication_error">The token is missing, invalid, or revoked. Connect again with a valid personal token.</string>
+    <string name="network_error">Cannot reach Discogs. Check your internet connection and try again.</string>
+    <string name="rate_limit_error">Discogs request limit reached. Wait a minute before trying again.</string>
+    <string name="forbidden_error">Discogs denied access to this resource.</string>
+    <string name="not_found_error">This release or folder could not be found on Discogs.</string>
+    <string name="unsupported_format_error">This release is not vinyl, cassette, or CD.</string>
+    <string name="invalid_search">Enter a title or a valid 8-, 12-, 13-, or 14-digit barcode.</string>
+    <string name="request_error">The request could not be completed. Please try again later.</string>
+    <string name="discogs_attribution">Data provided by Discogs. This independent app is not affiliated with Discogs.</string>
+</resources>
