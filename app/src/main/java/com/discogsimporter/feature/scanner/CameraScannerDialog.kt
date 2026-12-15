@@ -12,10 +12,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -24,6 +26,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,9 +43,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.discogsimporter.R
+import com.discogsimporter.domain.model.ScannerMode
 
 @Composable
-fun BarcodeScannerDialog(onBarcode: (String) -> Unit, onDismiss: () -> Unit) {
+fun CameraScannerDialog(
+    mode: ScannerMode = ScannerMode.BARCODE,
+    onModeChanged: (ScannerMode) -> Unit = {},
+    onBarcode: (String) -> Unit,
+    onText: (List<String>) -> Unit = {},
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     fun cameraGranted() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
@@ -72,15 +82,33 @@ fun BarcodeScannerDialog(onBarcode: (String) -> Unit, onDismiss: () -> Unit) {
                 modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(stringResource(R.string.scan_barcode), style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.camera_scanner), style = MaterialTheme.typography.headlineSmall)
                 Text(stringResource(R.string.scanner_privacy), style = MaterialTheme.typography.bodySmall)
-                if (granted && active) {
-                    CameraBarcodePreview(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        onBarcode = {
-                            if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) onBarcode(it)
-                        },
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = mode == ScannerMode.BARCODE,
+                        onClick = { onModeChanged(ScannerMode.BARCODE) },
+                        label = { Text(stringResource(R.string.scanner_barcode_mode)) },
                     )
+                    FilterChip(
+                        selected = mode == ScannerMode.TEXT,
+                        onClick = { onModeChanged(ScannerMode.TEXT) },
+                        label = { Text(stringResource(R.string.scanner_text_mode)) },
+                    )
+                }
+                if (granted && active) {
+                    key(mode) {
+                        CameraScannerPreview(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            mode = mode,
+                            onBarcode = {
+                                if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) onBarcode(it)
+                            },
+                            onText = {
+                                if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) onText(it)
+                            },
+                        )
+                    }
                 } else if (!granted) {
                     val rationale = context.findActivity()?.let {
                         ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.CAMERA)

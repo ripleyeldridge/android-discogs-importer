@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import com.discogsimporter.data.auth.AccountSessions
 import com.discogsimporter.data.auth.DiscogsSession
@@ -29,6 +30,8 @@ import com.discogsimporter.feature.home.HomeScreen
 import com.discogsimporter.feature.home.HomeViewModel
 import com.discogsimporter.feature.scanner.BarcodeFixtures
 import com.discogsimporter.feature.scanner.RetailBarcodeDecoder
+import com.discogsimporter.feature.scanner.AlbumTextRecognizer
+import com.discogsimporter.feature.scanner.TextImageFixtures
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.zxing.BarcodeFormat
@@ -105,6 +108,30 @@ class AccountFlowTest {
     }
 
     @Test
+    fun recognizedTextRequiresEditedReviewBeforeSearch() {
+        val lines = AlbumTextRecognizer().use {
+            Tasks.await(it.recognize(InputImage.fromBitmap(TextImageFixtures.album(), 0)), 30, TimeUnit.SECONDS)
+        }
+        compose.setContent { Content() }
+        compose.onNodeWithText("Personal access token").performTextInput("ui-fake-token")
+        compose.onNodeWithText("Connect").performScrollTo().performClick()
+        compose.onNodeWithTag("home_list").performScrollToNode(hasText("Scan artist/title"))
+        compose.onNodeWithText("Scan artist/title").performClick()
+        compose.runOnUiThread { screenModel.textCaptured(lines) }
+        compose.onNodeWithText("Review recognized text").assertIsDisplayed()
+        compose.onNodeWithText("Search Discogs").assertIsNotEnabled()
+        assertEquals(null, repository.searchedQuery)
+        compose.onNodeWithText("Artist").performTextReplacement("Miles Davis")
+        compose.onNodeWithTag("text_review").performScrollToNode(hasText("Album title"))
+        compose.onNodeWithText("Album title").performTextReplacement("Kind of Blue")
+        compose.onNodeWithText("Search Discogs").performClick()
+        compose.onNodeWithTag("home_list").performScrollToNode(hasText("Review release"))
+        assertEquals("Miles Davis Kind of Blue", repository.searchedQuery)
+        assertEquals(null, repository.searchedBarcode)
+        assertEquals(0, repository.addCount)
+    }
+
+    @Test
     fun disconnectReturnsToTokenEntry() {
         compose.setContent { Content() }
         compose.onNodeWithText("Personal access token").performTextInput("ui-fake-token")
@@ -124,9 +151,12 @@ class AccountFlowTest {
         private val release = Release(42, "Album", "Artist", MediaFormat.CD)
         var addCount = 0
         var searchedBarcode: String? = null
+        var searchedQuery: String? = null
         override suspend fun search(query: String, format: MediaFormat?) = listOf(release)
-        override suspend fun searchPage(query: String, format: MediaFormat?, page: Int, perPage: Int) =
-            ReleaseSearchPage(listOf(release), page, 1, perPage, 1)
+        override suspend fun searchPage(query: String, format: MediaFormat?, page: Int, perPage: Int): ReleaseSearchPage {
+            searchedQuery = query
+            return ReleaseSearchPage(listOf(release), page, 1, perPage, 1)
+        }
         override suspend fun searchBarcode(barcode: String, format: MediaFormat?, page: Int, perPage: Int): ReleaseSearchPage {
             searchedBarcode = barcode
             return searchPage(barcode, format, page, perPage)

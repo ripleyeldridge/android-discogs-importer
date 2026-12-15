@@ -1,10 +1,8 @@
 package com.discogsimporter.feature.scanner
 
 import androidx.camera.core.ExperimentalGetImage
-import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import com.google.mlkit.vision.common.InputImage
-import java.io.Closeable
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -12,7 +10,7 @@ internal class BarcodeAnalyzer(
     private val callbackExecutor: Executor,
     private val onBarcode: (String) -> Unit,
     private val onStatus: (ScanStatus) -> Unit,
-) : ImageAnalysis.Analyzer, Closeable {
+) : ScannerAnalyzer {
     private val decoder = RetailBarcodeDecoder()
     private val stopped = AtomicBoolean(false)
     private val gate = ScanResultGate()

@@ -51,7 +51,9 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.discogsimporter.R
 import com.discogsimporter.domain.model.MediaFormat
 import com.discogsimporter.domain.model.Release
-import com.discogsimporter.feature.scanner.BarcodeScannerDialog
+import com.discogsimporter.feature.scanner.CameraScannerDialog
+import com.discogsimporter.feature.scanner.TextReviewDialog
+import com.discogsimporter.domain.model.ScannerMode
 
 @Composable
 fun HomeScreen(state: HomeUiState, model: HomeViewModel, modifier: Modifier = Modifier) {
@@ -129,9 +131,25 @@ fun HomeScreen(state: HomeUiState, model: HomeViewModel, modifier: Modifier = Mo
             item { Text(stringResource(R.string.discogs_attribution), style = MaterialTheme.typography.bodySmall) }
         }
     }
+    state.textDraft?.let { draft ->
+        TextReviewDialog(
+            draft = draft,
+            onArtistChanged = model::capturedArtistChanged,
+            onTitleChanged = model::capturedTitleChanged,
+            onSearch = model::searchCapturedText,
+            onRetake = { model.openScanner(ScannerMode.TEXT) },
+            onCancel = model::dismissTextReview,
+        )
+    }
     if (state.detail != null) ReleaseReview(state, model)
     if (state.scannerVisible) {
-        BarcodeScannerDialog(onBarcode = model::barcodeScanned, onDismiss = model::dismissScanner)
+        CameraScannerDialog(
+            mode = state.scannerMode,
+            onModeChanged = model::scannerModeChanged,
+            onBarcode = model::barcodeScanned,
+            onText = model::textCaptured,
+            onDismiss = model::dismissScanner,
+        )
     }
 }
 
@@ -229,6 +247,10 @@ private fun SearchControls(state: HomeUiState, model: HomeViewModel) {
             onClick = { keyboard?.hide(); model.openScanner() },
             enabled = !state.busy,
         ) { Text(stringResource(R.string.scan_barcode)) }
+        OutlinedButton(
+            onClick = { keyboard?.hide(); model.openScanner(ScannerMode.TEXT) },
+            enabled = !state.busy,
+        ) { Text(stringResource(R.string.scan_artist_title)) }
         Text(stringResource(R.string.manual_barcode_hint), style = MaterialTheme.typography.bodySmall)
     }
 }

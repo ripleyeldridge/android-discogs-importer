@@ -11,6 +11,7 @@ import com.discogsimporter.domain.model.CollectionFolder
 import com.discogsimporter.domain.model.MediaFormat
 import com.discogsimporter.domain.model.Release
 import com.discogsimporter.domain.model.ReleaseSearchPage
+import com.discogsimporter.domain.model.ScannerMode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -227,6 +228,97 @@ class HomeViewModelTest {
         assertFalse(model.state.value.scannerVisible)
         assertEquals("", model.state.value.query)
         assertEquals(0, repository.searchCount)
+    }
+
+    @Test
+    fun `text capture waits for selected corrected fields before text search`() = runTest {
+        val model = HomeViewModel(sessions)
+        advanceUntilIdle()
+        model.formatChanged(MediaFormat.CASSETTE)
+        model.openScanner(ScannerMode.TEXT)
+        model.textCaptured(listOf("ART1ST", "AL8UM", "Track listing"))
+        assertFalse(model.state.value.scannerVisible)
+        assertEquals(0, repository.searchCount)
+        assertEquals("", model.state.value.textDraft!!.query)
+        model.searchCapturedText()
+        assertEquals(0, repository.searchCount)
+        model.capturedArtistChanged("  Artist  ")
+        model.capturedTitleChanged(" Album ")
+        model.searchCapturedText()
+        model.searchCapturedText()
+        advanceUntilIdle()
+        assertEquals(Triple("Artist Album", MediaFormat.CASSETTE, 1), repository.lastSearch)
+        assertEquals(1, repository.searchCount)
+        assertFalse(repository.barcodeCalled)
+        assertFalse(model.state.value.barcodeMode)
+        assertNull(model.state.value.textDraft)
+        assertEquals(0, repository.addCount)
+    }
+
+    @Test
+    fun `cancel text review keeps previous query and discards captured text`() = runTest {
+        val model = HomeViewModel(sessions)
+        advanceUntilIdle()
+        model.queryChanged("Previous")
+        model.openScanner(ScannerMode.TEXT)
+        model.textCaptured(listOf("Artist"))
+        model.capturedArtistChanged("Artist")
+        model.dismissTextReview()
+        model.searchCapturedText()
+        advanceUntilIdle()
+        assertNull(model.state.value.textDraft)
+        assertEquals("Previous", model.state.value.query)
+        assertEquals(0, repository.searchCount)
+    }
+
+    @Test
+    fun `retake removes draft and waits for another explicit capture`() = runTest {
+        val model = HomeViewModel(sessions)
+        advanceUntilIdle()
+        model.openScanner(ScannerMode.TEXT)
+        model.textCaptured(listOf("First"))
+        model.openScanner(ScannerMode.TEXT)
+        assertTrue(model.state.value.scannerVisible)
+        assertNull(model.state.value.textDraft)
+        model.textCaptured(listOf("Second"))
+        assertEquals(listOf("Second"), model.state.value.textDraft!!.lines)
+        assertEquals(0, repository.searchCount)
+    }
+
+    @Test
+    fun `mode changes cancellation and disconnect reject stale text or barcode callbacks`() = runTest {
+        val model = HomeViewModel(sessions)
+        advanceUntilIdle()
+        model.openScanner(ScannerMode.TEXT)
+        model.barcodeScanned("012345678905")
+        assertEquals(0, repository.searchCount)
+        model.scannerModeChanged(ScannerMode.BARCODE)
+        model.textCaptured(listOf("Stale"))
+        assertNull(model.state.value.textDraft)
+        model.scannerModeChanged(ScannerMode.TEXT)
+        model.dismissScanner()
+        model.textCaptured(listOf("Stale"))
+        assertNull(model.state.value.textDraft)
+        model.openScanner(ScannerMode.TEXT)
+        model.textCaptured(listOf("Current"))
+        model.disconnect()
+        advanceUntilIdle()
+        model.searchCapturedText()
+        model.textCaptured(listOf("Stale"))
+        assertNull(model.state.value.textDraft)
+        assertEquals(0, repository.searchCount)
+    }
+
+    @Test
+    fun `blank captures keep scanner open and do not search`() = runTest {
+        val model = HomeViewModel(sessions)
+        advanceUntilIdle()
+        model.openScanner(ScannerMode.TEXT)
+        model.textCaptured(listOf(" ", "---"))
+        assertTrue(model.state.value.scannerVisible)
+        assertNull(model.state.value.textDraft)
+        assertEquals(0, repository.searchCount)
+        assertEquals(R.string.text_empty, model.state.value.notice)
     }
 
     @Test

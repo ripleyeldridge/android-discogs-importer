@@ -12,6 +12,8 @@ import com.discogsimporter.domain.model.MediaFormat
 import com.discogsimporter.domain.model.Release
 import com.discogsimporter.domain.model.ReleaseSearchPage
 import com.discogsimporter.domain.model.RetailBarcode
+import com.discogsimporter.domain.model.ScannerMode
+import com.discogsimporter.domain.model.TextSearchDraft
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -37,6 +39,8 @@ data class HomeUiState(
     val uncertainIds: Set<Long> = emptySet(),
     val notice: Int? = null,
     val scannerVisible: Boolean = false,
+    val scannerMode: ScannerMode = ScannerMode.BARCODE,
+    val textDraft: TextSearchDraft? = null,
 )
 
 class HomeViewModel(private val sessions: AccountSessions) : ViewModel() {
@@ -66,6 +70,12 @@ class HomeViewModel(private val sessions: AccountSessions) : ViewModel() {
         }
     }
 
+    fun scannerModeChanged(mode: ScannerMode) {
+        if (state.value.scannerVisible && !state.value.busy) {
+            mutableState.update { it.copy(scannerMode = mode, notice = null) }
+        }
+    }
+
     fun disconnect() {
         if (state.value.adding) return
         operation?.cancel()
@@ -90,9 +100,9 @@ class HomeViewModel(private val sessions: AccountSessions) : ViewModel() {
         if (!state.value.busy) mutableState.update { it.copy(format = format, searchPage = null) }
     }
 
-    fun openScanner() {
+    fun openScanner(mode: ScannerMode = ScannerMode.BARCODE) {
         if (session != null && !state.value.busy && state.value.detail == null) {
-            mutableState.update { it.copy(scannerVisible = true, notice = null) }
+            mutableState.update { it.copy(scannerVisible = true, scannerMode = mode, textDraft = null, notice = null) }
         }
     }
 
@@ -102,13 +112,52 @@ class HomeViewModel(private val sessions: AccountSessions) : ViewModel() {
 
     fun barcodeScanned(barcode: String) {
         // Callbacks from closing cameras must not overwrite a newer search or disconnected session.
-        if (!state.value.scannerVisible || state.value.busy || session == null) return
+        if (!state.value.scannerVisible || state.value.scannerMode != ScannerMode.BARCODE ||
+            state.value.busy || session == null
+        ) return
         if (!RetailBarcode.hasValidCheckDigit(barcode)) {
             mutableState.update { it.copy(notice = R.string.invalid_scanned_barcode) }
             return
         }
         mutableState.update {
             it.copy(scannerVisible = false, query = barcode, barcodeMode = true, searchPage = null, notice = null)
+        }
+        search()
+    }
+
+    fun textCaptured(lines: List<String>) {
+        if (!state.value.scannerVisible || state.value.scannerMode != ScannerMode.TEXT ||
+            state.value.busy || session == null
+        ) return
+        val draft = TextSearchDraft.fromLines(lines)
+        if (draft.lines.isEmpty()) {
+            mutableState.update { it.copy(notice = R.string.text_empty) }
+            return
+        }
+        mutableState.update { it.copy(scannerVisible = false, textDraft = draft, notice = null) }
+    }
+
+    fun capturedArtistChanged(artist: String) {
+        if (!state.value.busy) {
+            mutableState.update { it.copy(textDraft = it.textDraft?.copy(artist = artist.take(200))) }
+        }
+    }
+
+    fun capturedTitleChanged(title: String) {
+        if (!state.value.busy) {
+            mutableState.update { it.copy(textDraft = it.textDraft?.copy(title = title.take(200))) }
+        }
+    }
+
+    fun dismissTextReview() {
+        mutableState.update { it.copy(textDraft = null) }
+    }
+
+    fun searchCapturedText() {
+        if (session == null || state.value.busy) return
+        val query = state.value.textDraft?.query?.takeIf { it.isNotBlank() } ?: return
+        mutableState.update {
+            it.copy(textDraft = null, query = query, barcodeMode = false, searchPage = null, notice = null)
         }
         search()
     }

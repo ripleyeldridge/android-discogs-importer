@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -38,9 +41,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Observer
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.discogsimporter.R
+import com.discogsimporter.domain.model.ScannerMode
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -48,10 +52,16 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** Owns exactly its preview and analysis use cases, never other camera consumers' use cases. */
 @SuppressLint("ClickableViewAccessibility") // Camera focus also works automatically; no essential gesture-only action.
 @Composable
-internal fun CameraBarcodePreview(modifier: Modifier = Modifier, onBarcode: (String) -> Unit) {
+internal fun CameraScannerPreview(
+    modifier: Modifier = Modifier,
+    mode: ScannerMode,
+    onBarcode: (String) -> Unit,
+    onText: (List<String>) -> Unit,
+) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val currentOnBarcode by rememberUpdatedState(onBarcode)
+    val currentOnText by rememberUpdatedState(onText)
     val previewView = remember(context) {
         PreviewView(context).apply {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
@@ -60,17 +70,27 @@ internal fun CameraBarcodePreview(modifier: Modifier = Modifier, onBarcode: (Str
     }
     var camera by remember { mutableStateOf<Camera?>(null) }
     var status by remember { mutableStateOf(ScanStatus.AIM) }
+    var textStatus by remember { mutableStateOf<TextCaptureStatus?>(null) }
+    var activeAnalyzer by remember { mutableStateOf<ScannerAnalyzer?>(null) }
     var failed by remember { mutableStateOf(false) }
     var streaming by remember { mutableStateOf(false) }
     var torch by remember { mutableStateOf(false) }
     var zoom by remember { mutableFloatStateOf(0f) }
 
-    DisposableEffect(previewView, owner) {
+    DisposableEffect(previewView, owner, mode) {
         val disposed = AtomicBoolean(false)
         val mainExecutor = ContextCompat.getMainExecutor(context)
         val analyzerExecutor = Executors.newSingleThreadExecutor()
         val preview = Preview.Builder().build().apply { surfaceProvider = previewView.surfaceProvider }
-        val analyzer = BarcodeAnalyzer(mainExecutor, { currentOnBarcode(it) }, { status = it })
+        val analyzer: ScannerAnalyzer = when (mode) {
+            ScannerMode.BARCODE -> BarcodeAnalyzer(mainExecutor, { currentOnBarcode(it) }, { status = it })
+            ScannerMode.TEXT -> TextCaptureAnalyzer(
+                mainExecutor,
+                { textStatus = null; currentOnText(it) },
+                { textStatus = it },
+            )
+        }
+        activeAnalyzer = analyzer
         val analysis = ImageAnalysis.Builder()
             .setResolutionSelector(
                 ResolutionSelector.Builder().setResolutionStrategy(
@@ -117,6 +137,7 @@ internal fun CameraBarcodePreview(modifier: Modifier = Modifier, onBarcode: (Str
             disposed.set(true)
             analysis.clearAnalyzer()
             analyzer.close()
+            activeAnalyzer = null
             camera?.cameraControl?.enableTorch(false)
             camera?.cameraInfo?.torchState?.removeObserver(torchObserver)
             camera?.cameraInfo?.cameraState?.removeObserver(stateObserver)
@@ -139,33 +160,57 @@ internal fun CameraBarcodePreview(modifier: Modifier = Modifier, onBarcode: (Str
                     modifier = Modifier.fillMaxSize().testTag("camera_preview"),
                 )
             }
-            Text(
-                stringResource(
-                    when (status) {
-                        ScanStatus.AIM -> R.string.scanner_aim
-                        ScanStatus.MULTIPLE -> R.string.scanner_multiple
-                        ScanStatus.ERROR -> R.string.scanner_error
-                    },
-                ),
-            )
-            if (camera != null) {
-                if (streaming) {
-                    Text(stringResource(R.string.camera_ready), modifier = Modifier.testTag("camera_ready"))
-                }
-                if (camera!!.cameraInfo.hasFlashUnit()) {
-                    FilterChip(
-                        selected = torch,
-                        onClick = { camera?.cameraControl?.enableTorch(!torch) },
-                        label = { Text(stringResource(R.string.flashlight)) },
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (mode == ScannerMode.TEXT) {
+                    Button(
+                        onClick = {
+                            if (activeAnalyzer?.capture() == true) textStatus = TextCaptureStatus.READING
+                        },
+                        enabled = streaming && textStatus != TextCaptureStatus.READING,
+                    ) { Text(stringResource(R.string.capture_text)) }
+                    Text(
+                        stringResource(
+                            when (textStatus) {
+                                TextCaptureStatus.READING -> R.string.text_reading
+                                TextCaptureStatus.EMPTY -> R.string.text_empty
+                                TextCaptureStatus.ERROR -> R.string.text_capture_error
+                                null -> R.string.text_aim
+                            },
+                        ),
+                    )
+                } else {
+                    Text(
+                        stringResource(
+                            when (status) {
+                                ScanStatus.AIM -> R.string.scanner_aim
+                                ScanStatus.MULTIPLE -> R.string.scanner_multiple
+                                ScanStatus.ERROR -> R.string.scanner_error
+                            },
+                        ),
                     )
                 }
-                if ((camera!!.cameraInfo.zoomState.value?.maxZoomRatio ?: 1f) > 1f) {
-                    Text(stringResource(R.string.camera_zoom))
-                    Slider(
-                        value = zoom,
-                        onValueChange = { zoom = it; camera?.cameraControl?.setLinearZoom(it) },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                    )
+                if (camera != null) {
+                    if (streaming) {
+                        Text(stringResource(R.string.camera_ready), modifier = Modifier.testTag("camera_ready"))
+                    }
+                    if (camera!!.cameraInfo.hasFlashUnit()) {
+                        FilterChip(
+                            selected = torch,
+                            onClick = { camera?.cameraControl?.enableTorch(!torch) },
+                            label = { Text(stringResource(R.string.flashlight)) },
+                        )
+                    }
+                    if ((camera!!.cameraInfo.zoomState.value?.maxZoomRatio ?: 1f) > 1f) {
+                        Text(stringResource(R.string.camera_zoom))
+                        Slider(
+                            value = zoom,
+                            onValueChange = { zoom = it; camera?.cameraControl?.setLinearZoom(it) },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        )
+                    }
                 }
             }
         }

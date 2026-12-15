@@ -16,6 +16,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import com.discogsimporter.ui.theme.DiscogsImporterTheme
+import com.discogsimporter.domain.model.ScannerMode
+import androidx.compose.ui.test.assertIsDisplayed
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -33,7 +35,7 @@ class CameraScannerTest {
         var visible by mutableStateOf(true)
         compose.setContent {
             DiscogsImporterTheme {
-                if (visible) BarcodeScannerDialog(onBarcode = {}, onDismiss = { visible = false })
+                if (visible) CameraScannerDialog(onBarcode = {}, onDismiss = { visible = false })
             }
         }
         waitForCamera()
@@ -43,9 +45,50 @@ class CameraScannerTest {
     }
 
     @Test
+    fun textModeCanSwitchBackToBarcodeAndReleaseCamera() {
+        var mode by mutableStateOf(ScannerMode.TEXT)
+        var visible by mutableStateOf(true)
+        compose.setContent {
+            DiscogsImporterTheme {
+                if (visible) CameraScannerDialog(
+                    mode = mode,
+                    onModeChanged = { mode = it },
+                    onBarcode = {},
+                    onDismiss = { visible = false },
+                )
+            }
+        }
+        waitForCamera()
+        compose.onNodeWithText("Capture text").assertIsDisplayed()
+        compose.onNodeWithText("Barcode").performClick()
+        waitForCamera()
+        compose.onNodeWithText("Capture text").assertDoesNotExist()
+        compose.onNodeWithText("Close scanner / manual entry").performClick()
+        compose.waitForIdle()
+        waitForClosedCamera()
+    }
+
+    @Test
+    fun textCameraRestartsAfterBackgroundWithoutAutoCapture() {
+        compose.setContent {
+            DiscogsImporterTheme {
+                CameraScannerDialog(mode = ScannerMode.TEXT, onBarcode = {}, onDismiss = {})
+            }
+        }
+        waitForCamera()
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+        waitForClosedCamera()
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        waitForCamera()
+        compose.onNodeWithText("Capture text").assertIsDisplayed()
+        compose.onNodeWithText("Review recognized text").assertDoesNotExist()
+    }
+
+    @Test
     fun backgroundStopsCameraAndForegroundRebindsIt() {
         compose.setContent {
-            DiscogsImporterTheme { BarcodeScannerDialog(onBarcode = {}, onDismiss = {}) }
+            DiscogsImporterTheme { CameraScannerDialog(onBarcode = {}, onDismiss = {}) }
         }
         waitForCamera()
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
