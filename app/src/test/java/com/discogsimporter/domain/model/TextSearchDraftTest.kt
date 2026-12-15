@@ -6,6 +6,21 @@ import org.junit.Test
 
 class TextSearchDraftTest {
     @Test
+    fun `appended words are separated by exactly one space`() {
+        assertEquals("Miles", TextSearchDraft.appendText("", "Miles"))
+        assertEquals("Miles Davis", TextSearchDraft.appendText("Miles", "Davis"))
+        assertEquals("Kind of Blue", TextSearchDraft.appendText("  Kind of  ", "  Blue "))
+        assertEquals("Miles Davis", TextSearchDraft.appendText("Miles Davis", " \t "))
+        assertEquals("The The", TextSearchDraft.appendText("The", "The"))
+    }
+
+    @Test
+    fun `append preserves existing edits and field length limit`() {
+        assertEquals("Miles Davis Quartet", TextSearchDraft.appendText("Miles Davis", "Quartet"))
+        assertTrue(TextSearchDraft.appendText("x".repeat(199), "additional text").length <= 200)
+    }
+
+    @Test
     fun `lines are cleaned and deduplicated without guessing artist or title`() {
         val draft = TextSearchDraft.fromLines(
             listOf("  Björk  ", "BJÖRK", "", "---", "  Post\t  Album ", "12345"),

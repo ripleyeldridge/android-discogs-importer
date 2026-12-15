@@ -14,6 +14,9 @@ data class TextSearchDraft(
     companion object {
         private val whitespace = Regex("[\\p{Z}\\s]+")
 
+        fun appendText(existing: String, addition: String): String =
+            cleanText(listOf(cleanText(existing), cleanText(addition)).filter { it.isNotEmpty() }.joinToString(" "))
+
         fun cleanText(text: String): String = text
             .replace(whitespace, " ")
             .filterNot { it.isISOControl() }

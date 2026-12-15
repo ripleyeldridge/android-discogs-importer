@@ -31,12 +31,12 @@
     <string name="text_empty">No readable text found. Move closer, improve lighting, and capture again.</string>
     <string name="text_capture_error">Text recognition failed. Try capturing again or use manual entry.</string>
     <string name="review_text">Review recognized text</string>
-    <string name="review_text_help">Choose lines for the artist and title, or type corrections. Either field can be left blank. Nothing is searched until you confirm.</string>
+    <string name="review_text_help">Add words or lines to the artist and title in the order you want. Each selection is appended with a space. You can edit either field directly. Nothing is searched until you confirm.</string>
     <string name="ocr_artist">Artist</string>
     <string name="ocr_title">Album title</string>
     <string name="recognized_lines">Recognized lines (up to 30)</string>
-    <string name="use_as_artist">Use as artist</string>
-    <string name="use_as_title">Use as title</string>
+    <string name="add_to_artist">Add to artist</string>
+    <string name="add_to_title">Add to title</string>
     <string name="search_discogs">Search Discogs</string>
     <string name="retake_text">Retake</string>
     <string name="scanner_aim">Aim at one UPC/EAN barcode. Hold steady, tap to focus, and move closer if needed.</string>

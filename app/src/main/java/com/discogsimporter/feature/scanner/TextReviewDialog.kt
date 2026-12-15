@@ -13,7 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -90,16 +90,12 @@ internal fun TextReviewDialog(
                         Column(Modifier.padding(12.dp)) {
                             Text(line)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(
-                                    selected = draft.artist == line,
-                                    onClick = { onArtistChanged(line) },
-                                    label = { Text(stringResource(R.string.use_as_artist)) },
-                                )
-                                FilterChip(
-                                    selected = draft.title == line,
-                                    onClick = { onTitleChanged(line) },
-                                    label = { Text(stringResource(R.string.use_as_title)) },
-                                )
+                                OutlinedButton(
+                                    onClick = { onArtistChanged(TextSearchDraft.appendText(draft.artist, line)) },
+                                ) { Text(stringResource(R.string.add_to_artist)) }
+                                OutlinedButton(
+                                    onClick = { onTitleChanged(TextSearchDraft.appendText(draft.title, line)) },
+                                ) { Text(stringResource(R.string.add_to_title)) }
                             }
                         }
                     }

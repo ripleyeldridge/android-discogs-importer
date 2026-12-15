@@ -37,9 +37,9 @@ class TextReviewDialogTest {
         }
         compose.onNodeWithText("Search Discogs").assertIsNotEnabled()
         compose.onNodeWithTag("text_review").performScrollToNode(hasTestTag("text_line_0"))
-        compose.onNode(hasText("Use as artist") and hasAnyAncestor(hasTestTag("text_line_0"))).performClick()
+        compose.onNode(hasText("Add to artist") and hasAnyAncestor(hasTestTag("text_line_0"))).performClick()
         compose.onNodeWithTag("text_review").performScrollToNode(hasTestTag("text_line_1"))
-        compose.onNode(hasText("Use as title") and hasAnyAncestor(hasTestTag("text_line_1"))).performClick()
+        compose.onNode(hasText("Add to title") and hasAnyAncestor(hasTestTag("text_line_1"))).performClick()
         assertEquals(0, searches)
         assertEquals("MILES DAVIS KIND OF BLUE", draft.query)
         compose.onNodeWithTag("text_review").performScrollToNode(hasText("Artist"))
@@ -47,6 +47,33 @@ class TextReviewDialogTest {
         compose.onNodeWithText("Search Discogs").performClick()
         assertEquals(1, searches)
         assertEquals("Miles Davis KIND OF BLUE", draft.query)
+    }
+
+    @Test
+    fun separateWordsAppendToEachFieldWithSpaces() {
+        var draft by mutableStateOf(
+            TextSearchDraft.fromLines(listOf("Miles", "Davis", "Kind", "of", "Blue")),
+        )
+        compose.setContent {
+            DiscogsImporterTheme {
+                TextReviewDialog(
+                    draft, { draft = draft.copy(artist = it) }, { draft = draft.copy(title = it) },
+                    {}, {}, {},
+                )
+            }
+        }
+        fun add(index: Int, label: String) {
+            compose.onNodeWithTag("text_review").performScrollToNode(hasTestTag("text_line_$index"))
+            compose.onNode(hasText(label) and hasAnyAncestor(hasTestTag("text_line_$index"))).performClick()
+        }
+        add(0, "Add to artist")
+        add(1, "Add to artist")
+        add(2, "Add to title")
+        add(3, "Add to title")
+        add(4, "Add to title")
+        assertEquals("Miles Davis", draft.artist)
+        assertEquals("Kind of Blue", draft.title)
+        assertEquals("Miles Davis Kind of Blue", draft.query)
     }
 
     @Test
