@@ -169,6 +169,67 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `scan switches mode and searches page one once without adding`() = runTest {
+        val model = HomeViewModel(sessions)
+        advanceUntilIdle()
+        model.formatChanged(MediaFormat.VINYL)
+        model.openScanner()
+        model.barcodeScanned("012345678905")
+        model.barcodeScanned("96385074")
+        advanceUntilIdle()
+        assertFalse(model.state.value.scannerVisible)
+        assertTrue(model.state.value.barcodeMode)
+        assertEquals("012345678905", model.state.value.query)
+        assertEquals(Triple("012345678905", MediaFormat.VINYL, 1), repository.lastSearch)
+        assertTrue(repository.barcodeCalled)
+        assertEquals(1, repository.searchCount)
+        assertEquals(0, repository.addCount)
+    }
+
+    @Test
+    fun `cancelled scanner ignores late result and keeps original query`() = runTest {
+        val model = HomeViewModel(sessions)
+        advanceUntilIdle()
+        model.queryChanged("Original")
+        model.openScanner()
+        model.dismissScanner()
+        model.barcodeScanned("012345678905")
+        advanceUntilIdle()
+        assertEquals("Original", model.state.value.query)
+        assertEquals(0, repository.searchCount)
+    }
+
+    @Test
+    fun `invalid scan keeps scanner available and performs no lookup`() = runTest {
+        val model = HomeViewModel(sessions)
+        advanceUntilIdle()
+        model.openScanner()
+        model.barcodeScanned("012345678906")
+        advanceUntilIdle()
+        assertTrue(model.state.value.scannerVisible)
+        assertEquals(R.string.invalid_scanned_barcode, model.state.value.notice)
+        assertEquals(0, repository.searchCount)
+    }
+
+    @Test
+    fun `signed-out or disconnected accounts cannot scan or accept late results`() = runTest {
+        sessions.saved = false
+        val model = HomeViewModel(sessions)
+        advanceUntilIdle()
+        model.openScanner()
+        assertFalse(model.state.value.scannerVisible)
+        model.connect("fake-token")
+        advanceUntilIdle()
+        model.openScanner()
+        model.disconnect()
+        advanceUntilIdle()
+        model.barcodeScanned("012345678905")
+        assertFalse(model.state.value.scannerVisible)
+        assertEquals("", model.state.value.query)
+        assertEquals(0, repository.searchCount)
+    }
+
+    @Test
     fun `rate limit keeps account and shows safe message`() = runTest {
         val model = HomeViewModel(sessions)
         advanceUntilIdle()
@@ -199,6 +260,7 @@ class HomeViewModelTest {
         val release = Release(42, "Album", "Artist", MediaFormat.CD)
         var lastSearch: Triple<String, MediaFormat?, Int>? = null
         var barcodeCalled = false
+        var searchCount = 0
         var addCount = 0
         var lastFolder: Long? = null
         var addFailure: Exception? = null
@@ -208,6 +270,7 @@ class HomeViewModelTest {
         override suspend fun searchPage(
             query: String, format: MediaFormat?, page: Int, perPage: Int,
         ): ReleaseSearchPage {
+            searchCount++
             searchGate?.await()
             searchFailure?.let { throw it }
             lastSearch = Triple(query, format, page)

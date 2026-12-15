@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -50,6 +51,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.discogsimporter.R
 import com.discogsimporter.domain.model.MediaFormat
 import com.discogsimporter.domain.model.Release
+import com.discogsimporter.feature.scanner.BarcodeScannerDialog
 
 @Composable
 fun HomeScreen(state: HomeUiState, model: HomeViewModel, modifier: Modifier = Modifier) {
@@ -128,6 +130,9 @@ fun HomeScreen(state: HomeUiState, model: HomeViewModel, modifier: Modifier = Mo
         }
     }
     if (state.detail != null) ReleaseReview(state, model)
+    if (state.scannerVisible) {
+        BarcodeScannerDialog(onBarcode = model::barcodeScanned, onDismiss = model::dismissScanner)
+    }
 }
 
 @Composable
@@ -170,6 +175,7 @@ private fun AccountEntry(busy: Boolean, onConnect: (String) -> Unit) {
 
 @Composable
 private fun SearchControls(state: HomeUiState, model: HomeViewModel) {
+    val keyboard = LocalSoftwareKeyboardController.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             value = state.query,
@@ -219,6 +225,10 @@ private fun SearchControls(state: HomeUiState, model: HomeViewModel) {
         Button(onClick = { model.search() }, enabled = !state.busy && state.query.isNotBlank()) {
             Text(stringResource(R.string.search))
         }
+        OutlinedButton(
+            onClick = { keyboard?.hide(); model.openScanner() },
+            enabled = !state.busy,
+        ) { Text(stringResource(R.string.scan_barcode)) }
         Text(stringResource(R.string.manual_barcode_hint), style = MaterialTheme.typography.bodySmall)
     }
 }

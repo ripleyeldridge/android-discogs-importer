@@ -11,6 +11,7 @@ import com.discogsimporter.domain.model.CollectionFolder
 import com.discogsimporter.domain.model.MediaFormat
 import com.discogsimporter.domain.model.Release
 import com.discogsimporter.domain.model.ReleaseSearchPage
+import com.discogsimporter.domain.model.RetailBarcode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -35,6 +36,7 @@ data class HomeUiState(
     val addedIds: Set<Long> = emptySet(),
     val uncertainIds: Set<Long> = emptySet(),
     val notice: Int? = null,
+    val scannerVisible: Boolean = false,
 )
 
 class HomeViewModel(private val sessions: AccountSessions) : ViewModel() {
@@ -86,6 +88,29 @@ class HomeViewModel(private val sessions: AccountSessions) : ViewModel() {
 
     fun formatChanged(format: MediaFormat?) {
         if (!state.value.busy) mutableState.update { it.copy(format = format, searchPage = null) }
+    }
+
+    fun openScanner() {
+        if (session != null && !state.value.busy && state.value.detail == null) {
+            mutableState.update { it.copy(scannerVisible = true, notice = null) }
+        }
+    }
+
+    fun dismissScanner() {
+        mutableState.update { it.copy(scannerVisible = false) }
+    }
+
+    fun barcodeScanned(barcode: String) {
+        // Callbacks from closing cameras must not overwrite a newer search or disconnected session.
+        if (!state.value.scannerVisible || state.value.busy || session == null) return
+        if (!RetailBarcode.hasValidCheckDigit(barcode)) {
+            mutableState.update { it.copy(notice = R.string.invalid_scanned_barcode) }
+            return
+        }
+        mutableState.update {
+            it.copy(scannerVisible = false, query = barcode, barcodeMode = true, searchPage = null, notice = null)
+        }
+        search()
     }
 
     fun search(page: Int = 1) {

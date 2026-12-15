@@ -27,6 +27,12 @@ import com.discogsimporter.domain.model.Release
 import com.discogsimporter.domain.model.ReleaseSearchPage
 import com.discogsimporter.feature.home.HomeScreen
 import com.discogsimporter.feature.home.HomeViewModel
+import com.discogsimporter.feature.scanner.BarcodeFixtures
+import com.discogsimporter.feature.scanner.RetailBarcodeDecoder
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.zxing.BarcodeFormat
+import java.util.concurrent.TimeUnit
 import com.discogsimporter.ui.theme.DiscogsImporterTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -36,6 +42,7 @@ class AccountFlowTest {
     @get:Rule
     val compose = createComposeRule()
     private val repository = FakeRepository()
+    private lateinit var screenModel: HomeViewModel
     private val sessions = object : AccountSessions {
         override suspend fun restore(): DiscogsSession? = null
         override suspend fun connect(token: String) = DiscogsSession("test-collector", repository)
@@ -73,6 +80,31 @@ class AccountFlowTest {
     }
 
     @Test
+    fun decodedCameraResultSearchesDiscogsWithoutAutomaticallyAdding() {
+        val code = RetailBarcodeDecoder().use {
+            Tasks.await(
+                it.decode(
+                    InputImage.fromBitmap(
+                        BarcodeFixtures.barcode("012345678905", BarcodeFormat.UPC_A), 0,
+                    ),
+                ),
+                30, TimeUnit.SECONDS,
+            ).single()
+        }
+        compose.setContent { Content() }
+        compose.onNodeWithText("Personal access token").performTextInput("ui-fake-token")
+        compose.onNodeWithText("Connect").performScrollTo().performClick()
+        compose.onNodeWithText("Scan barcode").performScrollTo().performClick()
+        // Feed the real bundled decoder's result through the same callback used by CameraX.
+        compose.runOnUiThread { screenModel.barcodeScanned(code) }
+        compose.onNodeWithTag("home_list").performScrollToNode(hasText("Review release"))
+        assertEquals("012345678905", repository.searchedBarcode)
+        assertEquals(0, repository.addCount)
+        compose.onNodeWithText("Review release").performClick()
+        compose.onNodeWithText("Confirm this release").assertIsDisplayed()
+    }
+
+    @Test
     fun disconnectReturnsToTokenEntry() {
         compose.setContent { Content() }
         compose.onNodeWithText("Personal access token").performTextInput("ui-fake-token")
@@ -83,7 +115,7 @@ class AccountFlowTest {
 
     @androidx.compose.runtime.Composable
     private fun Content() {
-        val model = remember { HomeViewModel(sessions) }
+        val model = remember { HomeViewModel(sessions).also { screenModel = it } }
         val state by model.state.collectAsState()
         DiscogsImporterTheme { HomeScreen(state, model) }
     }
@@ -91,11 +123,14 @@ class AccountFlowTest {
     private class FakeRepository : ReleaseRepository {
         private val release = Release(42, "Album", "Artist", MediaFormat.CD)
         var addCount = 0
+        var searchedBarcode: String? = null
         override suspend fun search(query: String, format: MediaFormat?) = listOf(release)
         override suspend fun searchPage(query: String, format: MediaFormat?, page: Int, perPage: Int) =
             ReleaseSearchPage(listOf(release), page, 1, perPage, 1)
-        override suspend fun searchBarcode(barcode: String, format: MediaFormat?, page: Int, perPage: Int) =
-            searchPage(barcode, format, page, perPage)
+        override suspend fun searchBarcode(barcode: String, format: MediaFormat?, page: Int, perPage: Int): ReleaseSearchPage {
+            searchedBarcode = barcode
+            return searchPage(barcode, format, page, perPage)
+        }
         override suspend fun getRelease(releaseId: Long) = release
         override suspend fun getCollectionFolders() = listOf(CollectionFolder(1, "Uncategorized", 0))
         override suspend fun addToCollection(releaseId: Long, folderId: Long): CollectionAddition {
